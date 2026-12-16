@@ -52,6 +52,7 @@ struct BottomTools: View {
 
 struct BottomToolContainer<Content: View>: View {
     @Environment(\.globalGeometrySize) private var globalGeometrySize: CGSize
+    @Environment(\.verticalSizeClass) private var vSizeClass
     let content: Content
     
     init(@ViewBuilder content: () -> Content) {
@@ -67,10 +68,10 @@ struct BottomToolContainer<Content: View>: View {
                 content
             }
             .frame(maxWidth: min(180, (globalGeometrySize.width - 48)/2))
-            .frame(height: 120)
+            .frame(height: (!UIDevice.deviceIsPad && vSizeClass == .compact) ? 84 : 120)
         }
         .frame(maxWidth: min(180, (globalGeometrySize.width - 48)/2))
-        .frame(height: 120)
+        .frame(height: (!UIDevice.deviceIsPad && vSizeClass == .compact) ? 84 : 120)
     }
 }
 

@@ -42,19 +42,16 @@ struct SessionsView: View {
                                         .imageScale(.small)
                                 }
                                 
-                                /*
                                 Button() {
-                                    showImport = true
+                                    exportViewModel.showImport = true
                                 } label: {
                                     Label("Import Sessions", systemImage: "square.and.arrow.down")
                                         .labelStyle(.titleAndIcon)
                                         .imageScale(.small)
                                 }
-                                 */
                             } label: {
                                 CTBubble(type: .coloured(nil), size: .small, outlined: false, square: false, hasShadow: true, hasBackground: true, supportsDynamicResizing: true, expandWidth: false) {
-//                                    Label("Import & Export", systemImage: "square.and.arrow.up.on.square")
-                                    Label("Export", systemImage: "square.and.arrow.up.on.square")
+                                    Label("Import & Export", systemImage: "square.and.arrow.up.on.square")
                                         .labelStyle(.titleAndIcon)
                                         .imageScale(.small)
                                 }
@@ -62,7 +59,7 @@ struct SessionsView: View {
                             .background(
                                 Group {
                                     NavigationLink(destination: ExportFlowPickSessions(sessions: sessions).environmentObject(exportViewModel), isActive: $exportViewModel.showExport) { EmptyView() }
-                                    NavigationLink(destination: ImportFlow(), isActive: $exportViewModel.showImport) { EmptyView() }
+                                    NavigationLink(destination: ImportFlow().environmentObject(exportViewModel), isActive: $exportViewModel.showImport) { EmptyView() }
                                 }
                             )
                             .onChange(of: exportViewModel.showExport) { newValue in

@@ -6,10 +6,225 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ImportFlow: View {
+    @Environment(\.managedObjectContext) var managedObjectContext
+    @Environment(\.horizontalSizeClass) var hSizeClass
+    @EnvironmentObject var stopwatchManager: StopwatchManager
+    @EnvironmentObject var exportViewModel: ExportViewModel
+
+    @State private var showFileImporter = false
+
     var body: some View {
-        Text("IMPORT")
+        ZStack {
+            BackgroundColour()
+                .ignoresSafeArea()
+
+            switch exportViewModel.importFlowState {
+            case .pickingFile:
+                VStack(spacing: 24) {
+                    Spacer()
+
+                    Image(systemName: "square.and.arrow.down.on.square")
+                        .font(.system(size: 52, weight: .semibold))
+                        .foregroundColor(Color("accent"))
+
+                    VStack(spacing: 8) {
+                        Text("Import Sessions & Statistics")
+                            .font(.title2.weight(.semibold))
+                            .foregroundColor(Color("dark"))
+
+                        Text("Supports CubeTime JSON, csTimer JSON, and CSV files.")
+                            .font(.subheadline)
+                            .foregroundColor(Color("grey"))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 32)
+                    }
+
+                    CTButton(type: .coloured(nil), size: .large, onTapRun: {
+                        showFileImporter = true
+                    }) {
+                        HStack {
+                            Image(systemName: "folder")
+                            Text("Choose File")
+                        }
+                    }
+
+                    Spacer()
+                }
+                .padding()
+
+            case .pickingSessions:
+                VStack(spacing: 4) {
+                    Text("Select Sessions to Import")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, alignment: .bottomLeading)
+                        .padding(.top, 32)
+                        .padding(.leading)
+
+                    ScrollView {
+                        VStack(spacing: 10) {
+                            ForEach($exportViewModel.importedSessions) { $sessionItem in
+                                ImportedSessionRow(item: $sessionItem)
+                                    .padding(.horizontal)
+                            }
+                        }
+                        .padding(.vertical, 8)
+                        .padding(.bottom, 80)
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    let selectedCount = exportViewModel.importedSessions.filter { $0.isSelected }.count
+                    CTButton(type: selectedCount == 0 ? .disabled : .coloured(nil), size: .large, onTapRun: {
+                        exportViewModel.confirmImport(into: managedObjectContext, stopwatchManager: stopwatchManager)
+                    }) {
+                        HStack {
+                            Text("Confirm Import")
+                            Image(systemName: "arrow.forward")
+                                .font(.subheadline)
+                        }
+                    }
+                    .padding(.horizontal)
+                    .padding(.bottom, UIDevice.deviceIsPad && hSizeClass == .regular ? 8 : (UIDevice.hasBottomBar ? 0 : nil))
+                }
+
+            case .finished(let result):
+                ImportFlowFinished(result: result)
+                    .environmentObject(exportViewModel)
+            }
+        }
+        .navigationTitle("Import Sessions")
+        .navigationBarTitleDisplayMode(.inline)
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: [.json, .commaSeparatedText, .plainText, .data],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                if let url = urls.first {
+                    exportViewModel.handleImportFile(url: url)
+                }
+            case .failure(let error):
+                exportViewModel.importFlowState = .finished(.failure(error))
+            }
+        }
+        .onAppear {
+            exportViewModel.resetImport()
+        }
+    }
+}
+
+struct ImportedSessionRow: View {
+    @Binding var item: ImportedSessionItem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.name)
+                        .font(.title3.weight(.semibold))
+                        .foregroundColor(Color("dark"))
+
+                    HStack(spacing: 8) {
+                        Text(PUZZLE_TYPES[safe: Int(item.scrambleType)]?.name ?? "3x3")
+                        Text("•")
+                        Text("\(item.solves.count) solves")
+                        Text("•")
+                        Text(item.sourceFormat.rawValue)
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundColor(Color("grey"))
+                }
+
+                Spacer()
+
+                if item.isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color("accent"), Color("overlay0"))
+                        .padding(.trailing, 4)
+                } else {
+                    Image(systemName: "circle")
+                        .font(.body.weight(.semibold))
+                        .foregroundColor(Color("grey"))
+                        .padding(.trailing, 4)
+                }
+            }
+
+            if item.sourceFormat == .csv {
+                HStack {
+                    Text("Puzzle:")
+                        .font(.caption.weight(.medium))
+                        .foregroundColor(Color("grey"))
+
+                    Picker("Puzzle", selection: $item.scrambleType) {
+                        ForEach(Array(PUZZLE_TYPES.enumerated()), id: \.offset) { index, element in
+                            Text(element.name).tag(Int32(index))
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
+            }
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(item.isSelected ? Color("indent1") : Color("overlay0"))
+        )
+        .onTapGesture {
+            withAnimation(Animation.customDampedSpring) {
+                item.isSelected.toggle()
+            }
+        }
+    }
+}
+
+struct ImportFlowFinished: View {
+    @EnvironmentObject var exportViewModel: ExportViewModel
+
+    var result: Result<Int, Error>
+
+    var body: some View {
+        ZStack {
+            GradientManager.getGradient(gradientSelected: 0, isStaticGradient: true)
+                .opacity(0.64)
+                .ignoresSafeArea()
+
+            VStack(spacing: 32) {
+                Group {
+                    switch result {
+                    case .success(let count):
+                        VStack(spacing: 8) {
+                            Text("Successfully imported!")
+                                .font(.title2.weight(.semibold))
+
+                            Text("\(count) solves imported.")
+                                .font(.body.weight(.medium))
+                        }
+
+                    case .failure(let failure):
+                        VStack(spacing: 8) {
+                            Text("Oops! Import failed...")
+                                .font(.title2.weight(.semibold))
+
+                            Text("\(failure.localizedDescription)")
+                                .font(.body.weight(.medium))
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal)
+                        }
+                    }
+                }
+                .foregroundColor(.white)
+
+                CTButton(type: .mono, size: .large, onTapRun: { exportViewModel.showImport = false }) {
+                    Text("Take me home")
+                }
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden()
     }
 }
 

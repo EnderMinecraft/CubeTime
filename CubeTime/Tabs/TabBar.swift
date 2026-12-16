@@ -101,6 +101,7 @@ struct TabBar: View {
                 hasLittleGuy: littleGuyCanJumpToSettings
             )
         }
+        .frame(maxWidth: 500)
         .frame(height: 50)
         .background {
             RoundedRectangle(cornerRadius: 12, style: .continuous)

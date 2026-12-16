@@ -1,6 +1,7 @@
 import SwiftUI
 import CoreData
 import Charts
+import UniformTypeIdentifiers
 
 struct StatsView: View {
     @Environment(\.managedObjectContext) var managedObjectContext
@@ -25,6 +26,11 @@ struct StatsView: View {
     @State private var presentedAvg: CalculatedAverage?
     @State private var showBestSinglePopup = false
     @State private var showTimeTrendModal = false
+    @State private var statsExportDoc: SessionStatsDocument?
+    @State private var statsExportContentType: UTType = .json
+    @State private var statsExportFilename: String = "CubeTime-Stats"
+    @State private var showStatsExporter = false
+    @State private var showCopiedAlert = false
     
     @Preference(\.timeTrendSolves) private var timeTrendSolves
     
@@ -315,15 +321,73 @@ struct StatsView: View {
                     .navigationTitle("Stats")
                     .navigationBarTitleDisplayMode((UIDevice.deviceIsPad && hSizeClass == .regular) ? .inline : .large)
                     .safeAreaInset(safeArea: .tabBar)
-                    .if((UIDevice.deviceIsPad && hSizeClass == .regular)) { view in
-                        view
-                            .toolbar {
-                                ToolbarItemGroup(placement: .navigationBarTrailing) {
-                                    CTDoneButton(onTapRun: {
-                                        dismiss()
-                                    })
+                    .toolbar {
+                        ToolbarItemGroup(placement: .navigationBarTrailing) {
+                            Menu {
+                                Button {
+                                    let summary = StatsExportHelper.buildTextSummary(session: stopwatchManager.currentSession, stopwatchManager: stopwatchManager)
+                                    UIPasteboard.general.string = summary
+                                    showCopiedAlert = true
+                                } label: {
+                                    Label("Copy Stats Summary", systemImage: "doc.on.doc")
                                 }
+
+                                Button {
+                                    if let data = try? StatsExportHelper.buildCubeTimeJSON(sessions: [stopwatchManager.currentSession]) {
+                                        statsExportDoc = SessionStatsDocument(data: data)
+                                        statsExportContentType = .json
+                                        statsExportFilename = "CubeTime-\(stopwatchManager.currentSession.name ?? "Stats").json"
+                                        showStatsExporter = true
+                                    }
+                                } label: {
+                                    Label("Export Statistics (JSON)", systemImage: "square.and.arrow.up")
+                                }
+
+                                Button {
+                                    let isoFormatter = ISO8601DateFormatter()
+                                    var csv = "Time,Penalty,Comment,Scramble,Date"
+                                    let solves = (stopwatchManager.currentSession.solves?.allObjects as? [Solve] ?? []).sorted {
+                                        ($0.date ?? .distantPast) < ($1.date ?? .distantPast)
+                                    }
+                                    for solve in solves {
+                                        let pen = Penalty(rawValue: solve.penalty)?.exportName() ?? ""
+                                        let comment = (solve.comment ?? "").replacingOccurrences(of: """, with: """")
+                                        let scramble = (solve.scramble ?? "").replacingOccurrences(of: """, with: """")
+                                        let dateStr = solve.date.map { isoFormatter.string(from: $0) } ?? ""
+                                        csv += "
+\(solve.time),\(pen),"\(comment)","\(scramble)",\(dateStr)"
+                                    }
+                                    if let data = csv.data(using: .utf8) {
+                                        statsExportDoc = SessionStatsDocument(data: data)
+                                        statsExportContentType = .commaSeparatedText
+                                        statsExportFilename = "CubeTime-\(stopwatchManager.currentSession.name ?? "Stats").csv"
+                                        showStatsExporter = true
+                                    }
+                                } label: {
+                                    Label("Export Solves (CSV)", systemImage: "tablecells")
+                                }
+                            } label: {
+                                Image(systemName: "square.and.arrow.up")
+                                    .font(.system(size: 16, weight: .semibold))
                             }
+
+                            if (UIDevice.deviceIsPad && hSizeClass == .regular) {
+                                CTDoneButton(onTapRun: {
+                                    dismiss()
+                                })
+                            }
+                        }
+                    }
+                    .fileExporter(
+                        isPresented: $showStatsExporter,
+                        document: statsExportDoc,
+                        contentType: statsExportContentType,
+                        defaultFilename: statsExportFilename
+                    ) { _ in }
+                    .alert("Copied!", isPresented: $showCopiedAlert) {
+                        Button("OK", role: .cancel) { }
+                    } message: {
+                        Text("Session statistics copied to clipboard.")
                     }
                 }
             }

@@ -102,7 +102,7 @@ extension UIDevice {
     }
     
     static let hasBottomBar: Bool = {
-        return ((UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first?.safeAreaInsets.bottom)! > 0
+        return ((UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first?.safeAreaInsets.bottom ?? 0) > 0
     }()
     
     static let deviceModelName: String = {

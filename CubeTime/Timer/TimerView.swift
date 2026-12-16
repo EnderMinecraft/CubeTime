@@ -36,11 +36,15 @@ struct TimerTime: View {
     @EnvironmentObject var fontManager: FontManager
     @EnvironmentObject var timerController: TimerController
     @Environment(\.horizontalSizeClass) private var hSizeClass
+    @Environment(\.verticalSizeClass) private var vSizeClass
     
     var body: some View {
+        let isPhoneLandscape = !UIDevice.deviceIsPad && vSizeClass == .compact
         let fontSize: CGFloat = (UIDevice.deviceIsPad && hSizeClass == .regular)
             ? timerController.mode == .running ? 88 : 66
-            : timerController.mode == .running ? 70 : 56
+            : isPhoneLandscape
+                ? (timerController.mode == .running ? 60 : 48)
+                : (timerController.mode == .running ? 70 : 56)
         
         HStack {
             Text(timerController.secondsStr)
@@ -74,6 +78,7 @@ struct TimerTime: View {
 
 struct ScrambleText: View {
     @Environment(\.horizontalSizeClass) var hSizeClass
+    @Environment(\.verticalSizeClass) var vSizeClass
     @EnvironmentObject var stopwatchManager: StopwatchManager
     @EnvironmentObject var scrambleController: ScrambleController
     @EnvironmentObject var fontManager: FontManager
@@ -123,8 +128,8 @@ struct ScrambleText: View {
                 view.minimumScaleFactor(0.00001).scaledToFit()
             }
         
-            .padding(.top, 35 + (UIDevice.hasBottomBar ? 0 : 8))
-            .padding(.bottom, 40)
+            .padding(.top, (!UIDevice.deviceIsPad && vSizeClass == .compact) ? 24 : 35 + (UIDevice.hasBottomBar ? 0 : 8))
+            .padding(.bottom, (!UIDevice.deviceIsPad && vSizeClass == .compact) ? 12 : 40)
 
             .frame(maxWidth: timerSize.width, maxHeight: timerSize.height / 2, alignment: .center)
         
@@ -147,6 +152,7 @@ struct TimerView: View {
     @Environment(\.managedObjectContext) var managedObjectContext
     @Environment(\.globalGeometrySize) var globalGeometrySize
     @Environment(\.horizontalSizeClass) var hSizeClass
+    @Environment(\.verticalSizeClass) var vSizeClass
     
     @Environment(\.dismiss) var dismiss
 
@@ -510,7 +516,7 @@ struct TimerView: View {
                 .disabled(scrambleController.scrambleStr == nil)
                 .ignoresSafeArea()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                .offset(y: UIDevice.deviceIsPad && hSizeClass == .regular ? 55 : 40)
+                .offset(y: (!UIDevice.deviceIsPad && vSizeClass == .compact) ? 32 : (UIDevice.deviceIsPad && hSizeClass == .regular ? 55 : 40))
             }
         }
         .sheet(item: $scrambleSheetStr, onDismiss: {

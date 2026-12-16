@@ -142,7 +142,7 @@ struct MainView: View {
     var body: some View {
         GeometryReader { geo in
             Group {
-                if horizontalSizeClass == .compact {
+                if !UIDevice.deviceIsPad || horizontalSizeClass == .compact {
                     ZStack {
                         BackgroundColour()
                             .ignoresSafeArea()
