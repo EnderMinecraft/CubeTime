@@ -1,22 +1,68 @@
-name: Build-CI
+name: Build Unsigned IPA
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "master" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "master" ]
+  workflow_dispatch:
 
 jobs:
-  build-and-test:
-    runs-on: macos-latest
+  build-ipa:
+    runs-on: macos-15
 
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v3
-        
-    - uses: maxim-lobanov/setup-xcode@v1
-      with:
-        xcode-version: latest-stable
-        
-    - name: Build and test
-      run: xcodebuild clean build -project CubeTime.xcodeproj -scheme "CubeTime" CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Download and setup TNoodle.xcframework
+        run: |
+          brew install zstd
+          mkdir -p Frameworks
+          curl -sL -o TNoodleLibNative.xcframework.tar.zst "https://github.com/CubeLabsNZ/tnoodle-lib-native-v1/releases/download/v1.0/TNoodleLibNative.xcframework.tar.zst"
+          zstd -d TNoodleLibNative.xcframework.tar.zst -o TNoodleLibNative.xcframework.tar
+          tar -xf TNoodleLibNative.xcframework.tar
+          rm -rf Frameworks/TNoodle.xcframework
+          mv TNoodleLibNative.xcframework Frameworks/TNoodle.xcframework
+          rm -f TNoodleLibNative.xcframework.tar TNoodleLibNative.xcframework.tar.zst
+          for slice in ios-arm64 ios-x86_64-simulator; do
+            if [ -d "Frameworks/TNoodle.xcframework/$slice/Headers" ]; then
+              printf '#include "org.worldcubeassociation.tnoodle.scrambles.main.h"\n' > "Frameworks/TNoodle.xcframework/$slice/Headers/libtnoodle.h"
+            fi
+          done
+
+      - name: Resolve Swift Package dependencies
+        run: xcodebuild -resolvePackageDependencies -project CubeTime.xcodeproj -scheme "CubeTimeRelease"
+
+      - name: Build unsigned archive
+        run: |
+          xcodebuild archive \
+            -project CubeTime.xcodeproj \
+            -scheme "CubeTimeRelease" \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/CubeTime.xcarchive" \
+            HEADER_SEARCH_PATHS='$(inherited) $(PROJECT_DIR)/Frameworks/TNoodle.xcframework/ios-arm64/Headers' \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -r "$RUNNER_TEMP/CubeTime.xcarchive/Products/Applications/CubeTime.app" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa"
+          zip -qr "$GITHUB_WORKSPACE/CubeTime-unsigned.ipa" Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CubeTime-unsigned-ipa
+          path: CubeTime-unsigned.ipa
+          if-no-files-found: error
