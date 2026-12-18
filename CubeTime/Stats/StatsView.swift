@@ -1,6 +1,5 @@
 import SwiftUI
 import CoreData
-import Charts
 import UniformTypeIdentifiers
 
 struct StatsView: View {
@@ -410,7 +409,7 @@ struct StatsView: View {
                     TimeTrendDetail()
                         .environmentObject(stopwatchManager)
                         .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
+                            ToolbarItem(placement: .navigationBarTrailing) {
                                 CTDoneButton(onTapRun: {
                                     showTimeTrendModal = false
                                 })
