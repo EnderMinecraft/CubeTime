@@ -350,11 +350,10 @@ struct StatsView: View {
                                     }
                                     for solve in solves {
                                         let pen = Penalty(rawValue: solve.penalty)?.exportName() ?? ""
-                                        let comment = (solve.comment ?? "").replacingOccurrences(of: """, with: """")
-                                        let scramble = (solve.scramble ?? "").replacingOccurrences(of: """, with: """")
+                                        let comment = (solve.comment ?? "").replacingOccurrences(of: "\"", with: "\"\"")
+                                        let scramble = (solve.scramble ?? "").replacingOccurrences(of: "\"", with: "\"\"")
                                         let dateStr = solve.date.map { isoFormatter.string(from: $0) } ?? ""
-                                        csv += "
-\(solve.time),\(pen),"\(comment)","\(scramble)",\(dateStr)"
+                                        csv += "\n\(solve.time),\(pen),\"\(comment)\",\"\(scramble)\",\(dateStr)"
                                     }
                                     if let data = csv.data(using: .utf8) {
                                         statsExportDoc = SessionStatsDocument(data: data)
