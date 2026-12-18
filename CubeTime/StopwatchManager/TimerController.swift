@@ -81,6 +81,9 @@ class TimerController: ObservableObject {
         }
     }
     @Published var timerColour: Color = Color.Timer.normal
+    @Published var leftPadHeld: Bool = false
+    @Published var rightPadHeld: Bool = false
+    @Published var stackmatReady: Bool = false
         
     var feedbackStyle: UIImpactFeedbackGenerator? {
         get {

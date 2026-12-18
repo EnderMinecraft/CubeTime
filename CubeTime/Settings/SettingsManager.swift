@@ -32,6 +32,7 @@ final class SettingsManager {
         appZoom = AppZoom(rawValue: 3)
         showPrevTime = false
         displayDP = 3
+        stackmatLandscape = true
     }
     
     func resetAppearanceSettings() {
@@ -152,6 +153,9 @@ final class SettingsManager {
     
     @UserDefault("showZenMode")
     var showZenMode: Bool = false
+    
+    @UserDefault("stackmatLandscape")
+    var stackmatLandscape: Bool = true
     
     @UserDefault("promptDelete")
     var promptDelete: Bool = false

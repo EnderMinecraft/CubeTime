@@ -40,6 +40,7 @@ struct GeneralSettingsView: View {
     @Preference(\.showScramble) private var showScramble
     @Preference(\.showStats) private var showStats
     @Preference(\.showZenMode) private var showZenMode
+    @Preference(\.stackmatLandscape) private var stackmatLandscape
     
     // accessibility
     @Preference(\.hapticEnabled) private var hapticFeedback
@@ -100,6 +101,12 @@ struct GeneralSettingsView: View {
                 CTDivider()
                 
                 SettingsStepper(text: String(localized: "Hold Down Time: "), format: "%.2fs", value: $holdDownTime, in: 0.00...1.0, step: 0.05)
+                
+                if !UIDevice.deviceIsPad {
+                    DescribedSetting(description: "Require holding both left and right pads to start and stop the timer in landscape mode, like a Stackmat timer.") {
+                        SettingsToggle(String(localized: "Stackmat Mode (Landscape)"), $stackmatLandscape)
+                    }
+                }
                 
                 CTDivider()
                 

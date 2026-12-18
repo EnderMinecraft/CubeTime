@@ -166,6 +166,7 @@ struct TimerView: View {
     @Preference(\.inputMode) private var inputMode
     @Preference(\.showZenMode) private var showZenMode
     @Preference(\.isStaticGradient) private var isStaticGradient
+    @Preference(\.stackmatLandscape) private var stackmatLandscape
 
 
     
@@ -232,6 +233,11 @@ struct TimerView: View {
                     }
             } else {
                 TimerTouchView()
+
+                if stackmatLandscape && !UIDevice.deviceIsPad && vSizeClass == .compact {
+                    StackmatPadsOverlay()
+                        .allowsHitTesting(false)
+                }
             }
             
             
@@ -635,5 +641,49 @@ struct TimeScrambleDetail: View {
                 }
             }
         }
+    }
+}
+
+
+struct StackmatPadsOverlay: View {
+    @EnvironmentObject var timerController: TimerController
+
+    var body: some View {
+        HStack {
+            padView(isHeld: timerController.leftPadHeld, isReady: timerController.stackmatReady, label: "L")
+            Spacer()
+            padView(isHeld: timerController.rightPadHeld, isReady: timerController.stackmatReady, label: "R")
+        }
+        .padding(.horizontal, 28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .animation(.easeInOut(duration: 0.12), value: timerController.leftPadHeld)
+        .animation(.easeInOut(duration: 0.12), value: timerController.rightPadHeld)
+        .animation(.easeInOut(duration: 0.12), value: timerController.stackmatReady)
+    }
+
+    @ViewBuilder
+    private func padView(isHeld: Bool, isReady: Bool, label: String) -> some View {
+        let activeColor: Color = isReady ? Color("green") : (isHeld ? Color("orange") : Color("overlay0"))
+        let strokeColor: Color = isReady ? Color("green") : (isHeld ? Color("orange") : Color("grey").opacity(0.35))
+        let iconColor: Color = (isReady || isHeld) ? .white : Color("grey").opacity(0.6)
+
+        VStack(spacing: 6) {
+            Image(systemName: isHeld ? "hand.raised.fill" : "hand.raised")
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundColor(iconColor)
+
+            Text(label)
+                .font(.caption.weight(.bold))
+                .foregroundColor(iconColor)
+        }
+        .frame(width: 82, height: 112)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(activeColor.opacity((isReady || isHeld) ? 0.85 : 0.45))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(strokeColor, lineWidth: (isReady || isHeld) ? 2.5 : 1.5)
+        )
     }
 }

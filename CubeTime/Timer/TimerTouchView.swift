@@ -6,17 +6,55 @@ import UIKit
 class TimerUIView: UIViewController {
     let timerController: TimerController
     let stopwatchManager: StopwatchManager
+    var stackmatEnabled: Bool = true
 
-        
-    required init(timerController: TimerController, stopwatchManager: StopwatchManager, userHoldTime: Double) {
+    private var leftTouches: Set<UITouch> = []
+    private var rightTouches: Set<UITouch> = []
+    private var stackmatWorkItem: DispatchWorkItem?
+    private var stackmatIsReady = false
+    private var stackmatStoppedTimer = false
+
+    var isStackmatActive: Bool {
+        return stackmatEnabled && !UIDevice.deviceIsPad && traitCollection.verticalSizeClass == .compact
+    }
+
+    required init(timerController: TimerController, stopwatchManager: StopwatchManager, userHoldTime: Double, stackmatEnabled: Bool = true) {
         self.timerController = timerController
         self.stopwatchManager = stopwatchManager
         self.userHoldTime = userHoldTime
+        self.stackmatEnabled = stackmatEnabled
         super.init(nibName: nil, bundle: nil)
     }
     
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.isMultipleTouchEnabled = true
+    }
+
+    private func updateStackmatIndicators() {
+        timerController.leftPadHeld = !leftTouches.isEmpty
+        timerController.rightPadHeld = !rightTouches.isEmpty
+        timerController.stackmatReady = stackmatIsReady
+    }
+
+    private func resetStackmatState() {
+        stackmatWorkItem?.cancel()
+        stackmatWorkItem = nil
+        stackmatIsReady = false
+        leftTouches.removeAll()
+        rightTouches.removeAll()
+        updateStackmatIndicators()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if !isStackmatActive {
+            resetStackmatState()
+        }
     }
     
     #warning("TODO:  make this a subclass of UIGestureRecognizer instead to use the same coordinator")
@@ -24,15 +62,108 @@ class TimerUIView: UIViewController {
         super.touchesBegan(touches, with: event)
         UIApplication.shared.isIdleTimerDisabled = true
         
-        if timerController.mode == .running {
-            stopwatchManager.confettiLocation = touches.first!.location(in: nil)
+        guard isStackmatActive else {
+            if timerController.mode == .running {
+                stopwatchManager.confettiLocation = touches.first!.location(in: nil)
+            }
+            timerController.touchDown()
+            return
         }
-        
-        timerController.touchDown()
+
+        let midX = view.bounds.midX
+        for touch in touches {
+            if touch.location(in: view).x < midX {
+                leftTouches.insert(touch)
+            } else {
+                rightTouches.insert(touch)
+            }
+        }
+        updateStackmatIndicators()
+
+        let bothHeld = !leftTouches.isEmpty && !rightTouches.isEmpty
+
+        if timerController.mode == .running {
+            if bothHeld {
+                if let lt = leftTouches.first, let rt = rightTouches.first {
+                    let lp = lt.location(in: nil)
+                    let rp = rt.location(in: nil)
+                    stopwatchManager.confettiLocation = CGPoint(x: (lp.x + rp.x) / 2, y: (lp.y + rp.y) / 2)
+                }
+                stackmatStoppedTimer = true
+                timerController.touchDown()
+            } else if timerController.phaseCount != nil {
+                timerController.touchDown()
+            }
+            return
+        }
+
+        if !timerController.preventStart && timerController.mode != .stopped || !timerController.preventStart {
+            timerController.timerColour = Color.Timer.heldDown
+        }
+
+        if bothHeld && stackmatWorkItem == nil && !stackmatIsReady && !stackmatStoppedTimer {
+            let workItem = DispatchWorkItem { [weak self] in
+                guard let self, self.isStackmatActive, !self.leftTouches.isEmpty, !self.rightTouches.isEmpty else { return }
+                self.stackmatIsReady = true
+                self.updateStackmatIndicators()
+                self.timerController.longPressStart()
+            }
+            stackmatWorkItem = workItem
+            DispatchQueue.main.asyncAfter(deadline: .now() + userHoldTime, execute: workItem)
+        }
     }
+
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesEnded(touches, with: event)
-        timerController.touchUp()
+        guard isStackmatActive else {
+            timerController.touchUp()
+            return
+        }
+        handleStackmatRelease(touches)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesCancelled(touches, with: event)
+        guard isStackmatActive else {
+            timerController.touchUp()
+            return
+        }
+        handleStackmatRelease(touches)
+    }
+
+    private func handleStackmatRelease(_ touches: Set<UITouch>) {
+        for touch in touches {
+            leftTouches.remove(touch)
+            rightTouches.remove(touch)
+        }
+
+        let bothReleased = leftTouches.isEmpty && rightTouches.isEmpty
+
+        if stackmatIsReady {
+            stackmatWorkItem?.cancel()
+            stackmatWorkItem = nil
+            stackmatIsReady = false
+            updateStackmatIndicators()
+            timerController.longPressEnd()
+            if bothReleased {
+                stackmatStoppedTimer = false
+            }
+            return
+        }
+
+        stackmatWorkItem?.cancel()
+        stackmatWorkItem = nil
+        updateStackmatIndicators()
+
+        if bothReleased {
+            if stackmatStoppedTimer {
+                stackmatStoppedTimer = false
+                timerController.prevDownStoppedTimer = false
+                timerController.timerColour = timerController.preventStart ? Color.Timer.loading : Color.Timer.normal
+            } else {
+                timerController.touchUp()
+            }
+        }
     }
     
     // Setting coming soon. Watch this space :)
@@ -183,17 +314,20 @@ struct TimerTouchView: UIViewControllerRepresentable {
     
     @Preference(\.holdDownTime) private var holdDownTime
     @Preference(\.gestureDistance) private var gestureThreshold
+    @Preference(\.stackmatLandscape) private var stackmatLandscape
     
     init () {
     }
     
     
     func makeUIViewController(context: UIViewControllerRepresentableContext<TimerTouchView>) -> TimerUIView {
-        let timerUIView = TimerUIView(timerController: timerController, stopwatchManager: stopwatchManager, userHoldTime: holdDownTime)
+        let timerUIView = TimerUIView(timerController: timerController, stopwatchManager: stopwatchManager, userHoldTime: holdDownTime, stackmatEnabled: stackmatLandscape)
+        context.coordinator.timerUIView = timerUIView
         
         let longPressGesture = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.longPress))
         longPressGesture.allowableMovement = gestureThreshold
         longPressGesture.minimumPressDuration = holdDownTime
+        longPressGesture.delegate = context.coordinator
         
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan))
         pan.allowedScrollTypesMask = .all
@@ -215,11 +349,20 @@ struct TimerTouchView: UIViewControllerRepresentable {
     
     func updateUIViewController(_ uiView: TimerUIView, context: UIViewControllerRepresentableContext<TimerTouchView>) {
         uiView.userHoldTime = holdDownTime
+        uiView.stackmatEnabled = stackmatLandscape
     }
     
-    class Coordinator: NSObject {
+    class Coordinator: NSObject, UIGestureRecognizerDelegate {
         let timerController: TimerController
         let sm = SettingsManager.standard
+        weak var timerUIView: TimerUIView?
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            if gestureRecognizer is UILongPressGestureRecognizer, timerUIView?.isStackmatActive == true {
+                return false
+            }
+            return true
+        }
         
         private var panHasTriggeredGesture = false
         
