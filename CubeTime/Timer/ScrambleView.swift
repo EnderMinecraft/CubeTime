@@ -26,24 +26,17 @@ struct AsyncSVGView: View {
                 
                 
                 
-//                graal_create_isolate(nil, &isolate, &thread)
-//                
-//                var svg: String!
-//                
-//                #warning("todo: infinite loading if :boom:")
-//                scramble.withCString { s in
-//                    if let drawnSvg = tnoodle_lib_draw_scramble(thread, puzzle, s) {
-//                        svg = String(cString: drawnSvg)
-//                    } else {
-//                        svg = nil
-//                    }
-//                }
-//                
-//                graal_tear_down_isolate(thread);
-//                
-//                return svg
-                
-                return ""
+                guard graal_create_isolate(nil, &isolate, &thread) == 0, let thread else {
+                    return nil
+                }
+                defer { graal_tear_down_isolate(thread) }
+
+                return scramble.withCString { s -> String? in
+                    guard let drawnSvg = tnoodle_lib_draw_scramble(thread, puzzle, s) else {
+                        return nil
+                    }
+                    return String(cString: drawnSvg)
+                }
             }
             let result = await task.result
             svg = try? result.get()

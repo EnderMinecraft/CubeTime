@@ -3,19 +3,12 @@ import Foundation
 import SwiftUI
 
 final class SettingsManager {
-    static let standard = SettingsManager(userDefaults: .default)
-    fileprivate let userDefaults: NSUbiquitousKeyValueStore
+    static let standard = SettingsManager(userDefaults: .standard)
+    fileprivate let userDefaults: UserDefaults
     
     fileprivate var keys: [String: AnyKeyPath] = [:]
     
     var preferencesChangedSubject = PassthroughSubject<AnyKeyPath, Never>()
-    
-    @objc func ubiquitousKeyValueStoreDidChange(notification: NSNotification) {
-        if let changeReason = (notification.userInfo?[NSUbiquitousKeyValueStoreChangedKeysKey] as? NSArray)?.firstObject as? NSString,
-           let keyPath = self.keys[String(changeReason)] {
-            preferencesChangedSubject.send(keyPath)
-        }
-    }
     
     // do not look at the functions below, unsafe for consumption
     func resetGeneralSettings() {
@@ -55,15 +48,8 @@ final class SettingsManager {
         promptDelete = false
     }
 
-    init(userDefaults: NSUbiquitousKeyValueStore) {
+    init(userDefaults: UserDefaults) {
         self.userDefaults = userDefaults
-        let ret = userDefaults.synchronize()
-        
-        NotificationCenter.default.addObserver(self,
-            selector: #selector(
-            ubiquitousKeyValueStoreDidChange),
-            name: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
-            object: self.userDefaults)
     }
     
     // MARK: - General Settings

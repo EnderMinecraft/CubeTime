@@ -28,15 +28,15 @@ class ScrambleController: ObservableObject {
     func safeGetScramble() -> String {
         var isolate: OpaquePointer? = nil
         var thread: OpaquePointer? = nil
-        
-//        graal_create_isolate(nil, &isolate, &thread)
-//        
-//        let s = String(cString: tnoodle_lib_scramble(thread, scrambleType))
-//        
-//        graal_tear_down_isolate(thread);
-//            
-//        return s
-        
+
+        guard graal_create_isolate(nil, &isolate, &thread) == 0, let thread else {
+            return ""
+        }
+        defer { graal_tear_down_isolate(thread) }
+
+        if let cStr = tnoodle_lib_scramble(thread, scrambleType) {
+            return String(cString: cStr)
+        }
         return ""
     }
     
@@ -63,17 +63,15 @@ class ScrambleController: ObservableObject {
                 
                 
                 
-//                graal_create_isolate(nil, &isolate, &thread)
-//                
-//                var svg: String!
-//                
-//                scramble.withCString { s in
-//                    svg = String(cString: tnoodle_lib_draw_scramble(thread, scrTypeAtWorkStart, s))
-//                }
-//                
-//                graal_tear_down_isolate(thread);
-                
-                let svg = ""
+                var svg: String? = nil
+                if graal_create_isolate(nil, &isolate, &thread) == 0, let thread {
+                    scramble.withCString { s in
+                        if let cSvg = tnoodle_lib_draw_scramble(thread, scrTypeAtWorkStart, s) {
+                            svg = String(cString: cSvg)
+                        }
+                    }
+                    graal_tear_down_isolate(thread)
+                }
                 
             
                 DispatchQueue.main.async {
