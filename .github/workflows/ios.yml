@@ -10,7 +10,7 @@ on:
       runner:
         description: "macOS runner label"
         required: false
-        default: "macos-26"
+        default: "macos-26-intel"
         type: choice
         options:
           - macos-26
