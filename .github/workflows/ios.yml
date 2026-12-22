@@ -69,6 +69,31 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO
 
+      - name: Verify entitlements & strip embedded signatures
+        run: |
+          APP_PATH="$RUNNER_TEMP/CubeTime.xcarchive/Products/Applications/CubeTime.app"
+          echo "=== Checking entitlements inside CubeTime.app ==="
+          find "$APP_PATH" -type f \( -name "CubeTime" -o -name "*.dylib" -o -perm +111 \) | while read -r bin; do
+            if file "$bin" | grep -q "Mach-O"; then
+              echo "--- $bin ---"
+              codesign -d --entitlements - "$bin" 2>&1 || true
+            fi
+          done
+          # Remove stale signatures on embedded frameworks so TrollStore re-signs everything cleanly
+          if [ -d "$APP_PATH/Frameworks" ]; then
+            find "$APP_PATH/Frameworks" -name "*.framework" -maxdepth 2 | while read -r fw; do
+              echo "Stripping signature: $fw"
+              codesign --remove-signature "$fw" || true
+            done
+          fi
+          codesign --remove-signature "$APP_PATH" || true
+          # Re-check embedded frameworks exist & architectures
+          echo "=== Architectures ==="
+          lipo -info "$APP_PATH/CubeTime" || true
+          if [ -d "$APP_PATH/Frameworks" ]; then
+            find "$APP_PATH/Frameworks" -type f -perm +111 -exec lipo -info {} + 2>/dev/null || true
+          fi
+
       - name: Package unsigned IPA
         run: |
           mkdir -p "$RUNNER_TEMP/ipa/Payload"

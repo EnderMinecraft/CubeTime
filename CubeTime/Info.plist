@@ -36,10 +36,6 @@
 			<string>com.cubetime.cubetime.allsessions</string>
 		</dict>
 	</array>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>remote-notification</string>
-	</array>
 	<key>UILaunchStoryboardName~ipad</key>
 	<string>SplashPad</string>
 </dict>
