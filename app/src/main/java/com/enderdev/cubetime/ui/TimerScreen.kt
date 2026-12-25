@@ -369,6 +369,7 @@ fun TimerScreen(
                 val half = size.width / 2f
 
                 event.changes.forEach { change ->
+                    if (change.isConsumed) return@forEach
                     if (change.pressed) {
                         val isLeft = change.position.x < half
                         active[change.id] = isLeft
@@ -405,175 +406,179 @@ fun TimerScreen(
         }
     }
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .then(touchModifier)
+            .padding(horizontal = if (isLandscape) 24.dp else 16.dp, vertical = if (isLandscape) 10.dp else 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Stackmat L / R visual pads in Landscape
-        if (useStackmat) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
+        // Scramble Header (hidden while running, OUTSIDE timer touch zone)
+        if (timerState != TimerState.RUNNING) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                StackmatPad(
-                    label = "L",
-                    active = leftHeld,
-                    ready = timerState == TimerState.READY || timerState == TimerState.READY_FROM_INSPECT,
+                Row(
                     modifier = Modifier
-                        .width(120.dp)
-                        .fillMaxHeight(0.45f)
-                )
-                StackmatPad(
-                    label = "R",
-                    active = rightHeld,
-                    ready = timerState == TimerState.READY || timerState == TimerState.READY_FROM_INSPECT,
-                    modifier = Modifier
-                        .width(120.dp)
-                        .fillMaxHeight(0.45f)
-                )
+                        .fillMaxWidth()
+                        .clickable { onNewScramble() }
+                        .padding(horizontal = 14.dp, vertical = if (isLandscape) 8.dp else 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${session?.name ?: "3x3"} • $puzzleName",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CTColors.Accent,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = scramble,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = MonoTimerFont,
+                                fontSize = if (isLandscape) 14.sp else 16.sp,
+                                lineHeight = if (isLandscape) 19.sp else 22.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = if (isLandscape) 2 else 4,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Start
+                        )
+                    }
+                    IconButton(onClick = onNewScramble) {
+                        Icon(Icons.Default.Refresh, contentDescription = "New scramble")
+                    }
+                }
             }
         }
 
-        Column(
+        // Dedicated Timer Touch Zone (expands to full screen while running)
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = if (isLandscape) 24.dp else 16.dp, vertical = if (isLandscape) 10.dp else 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .weight(1f)
+                .fillMaxWidth()
+                .then(touchModifier),
+            contentAlignment = Alignment.Center
         ) {
-            // Scramble Header (hidden while running)
-            if (timerState != TimerState.RUNNING) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.fillMaxWidth()
+            // Stackmat L / R visual pads in Landscape (inside touch zone so they never overlap UI buttons)
+            if (useStackmat) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
+                    StackmatPad(
+                        label = "L",
+                        active = leftHeld,
+                        ready = timerState == TimerState.READY || timerState == TimerState.READY_FROM_INSPECT,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onNewScramble() }
-                            .padding(horizontal = 14.dp, vertical = if (isLandscape) 8.dp else 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${session?.name ?: "3x3"} • $puzzleName",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = CTColors.Accent,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = scramble,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontFamily = MonoTimerFont,
-                                    fontSize = if (isLandscape) 14.sp else 16.sp,
-                                    lineHeight = if (isLandscape) 19.sp else 22.sp
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = if (isLandscape) 2 else 4,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Start
-                            )
-                        }
-                        IconButton(onClick = onNewScramble) {
-                            Icon(Icons.Default.Refresh, contentDescription = "New scramble")
-                        }
-                    }
+                            .width(120.dp)
+                            .fillMaxHeight(0.85f)
+                    )
+                    StackmatPad(
+                        label = "R",
+                        active = rightHeld,
+                        ready = timerState == TimerState.READY || timerState == TimerState.READY_FROM_INSPECT,
+                        modifier = Modifier
+                            .width(120.dp)
+                            .fillMaxHeight(0.85f)
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
-
-            // Main Timer Display
-            Text(
-                text = displayedText,
-                fontFamily = MonoTimerFont,
-                fontWeight = FontWeight.Bold,
-                fontSize = if (isLandscape) 88.sp else 72.sp,
-                color = displayColor,
-                textAlign = TextAlign.Center,
-                maxLines = 1
-            )
-
-            if (useStackmat && timerState != TimerState.RUNNING) {
-                Spacer(modifier = Modifier.height(6.dp))
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                // Main Timer Display
                 Text(
-                    text = when (timerState) {
-                        TimerState.HOLDING, TimerState.HOLDING_IN_INSPECT -> "Hold both pads..."
-                        TimerState.READY, TimerState.READY_FROM_INSPECT -> "Release to start!"
-                        TimerState.INSPECTING -> "Inspection — hold both pads to start"
-                        else -> "Stackmat Mode: hold L & R pads to start, tap both to stop"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = displayedText,
+                    fontFamily = MonoTimerFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (isLandscape) 88.sp else 72.sp,
+                    color = displayColor,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
                 )
+
+                if (useStackmat && timerState != TimerState.RUNNING) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = when (timerState) {
+                            TimerState.HOLDING, TimerState.HOLDING_IN_INSPECT -> "Hold both pads..."
+                            TimerState.READY, TimerState.READY_FROM_INSPECT -> "Release to start!"
+                            TimerState.INSPECTING -> "Inspection — hold both pads to start"
+                            else -> "Stackmat Mode: hold L & R pads to start, tap both to stop"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // Bottom Stats & Penalty Bar (hidden while running, OUTSIDE timer touch zone)
+        if (timerState != TimerState.RUNNING) {
+            if (lastSolve != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PenaltyChip("OK", selected = lastSolve.penaltyEnum == Penalty.NONE) {
+                        onUpdatePenalty(lastSolve, Penalty.NONE)
+                    }
+                    PenaltyChip("+2", selected = lastSolve.penaltyEnum == Penalty.PLUS_TWO, activeColor = CTColors.Orange) {
+                        onUpdatePenalty(lastSolve, if (lastSolve.penaltyEnum == Penalty.PLUS_TWO) Penalty.NONE else Penalty.PLUS_TWO)
+                    }
+                    PenaltyChip("DNF", selected = lastSolve.penaltyEnum == Penalty.DNF, activeColor = CTColors.Red) {
+                        onUpdatePenalty(lastSolve, if (lastSolve.penaltyEnum == Penalty.DNF) Penalty.NONE else Penalty.DNF)
+                    }
+                    IconButton(
+                        onClick = { onDeleteSolve(lastSolve) },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = "Delete last solve",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(if (isLandscape) 4.dp else 10.dp))
             }
 
-            Spacer(modifier = Modifier.weight(1f))
-
-            // Bottom Stats & Penalty Bar (hidden while running)
-            if (timerState != TimerState.RUNNING) {
-                if (lastSolve != null) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        PenaltyChip("OK", selected = lastSolve.penaltyEnum == Penalty.NONE) {
-                            onUpdatePenalty(lastSolve, Penalty.NONE)
-                        }
-                        PenaltyChip("+2", selected = lastSolve.penaltyEnum == Penalty.PLUS_TWO, activeColor = CTColors.Orange) {
-                            onUpdatePenalty(lastSolve, if (lastSolve.penaltyEnum == Penalty.PLUS_TWO) Penalty.NONE else Penalty.PLUS_TWO)
-                        }
-                        PenaltyChip("DNF", selected = lastSolve.penaltyEnum == Penalty.DNF, activeColor = CTColors.Red) {
-                            onUpdatePenalty(lastSolve, if (lastSolve.penaltyEnum == Penalty.DNF) Penalty.NONE else Penalty.DNF)
-                        }
-                        IconButton(
-                            onClick = { onDeleteSolve(lastSolve) },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Delete,
-                                contentDescription = "Delete last solve",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(if (isLandscape) 4.dp else 10.dp))
-                }
-
-                // Quick Stats Strip
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.fillMaxWidth(if (isLandscape) 0.65f else 1f)
+            // Quick Stats Strip
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth(if (isLandscape) 0.65f else 1f)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = if (isLandscape) 8.dp else 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = if (isLandscape) 8.dp else 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        MiniStat("Count", stats.solveCount.toString())
-                        MiniStat(
-                            "Mean",
-                            stats.sessionMean?.let { TimeFormatter.format(it, settings.displayDp) } ?: "—"
-                        )
-                        MiniStat(
-                            "Ao5",
-                            stats.currentAo5?.average?.let { TimeFormatter.format(it, settings.displayDp, stats.currentAo5.penalty) }
-                                ?: if (stats.currentAo5?.penalty == Penalty.DNF) "DNF" else "—"
-                        )
-                        MiniStat(
-                            "Ao12",
-                            stats.currentAo12?.average?.let { TimeFormatter.format(it, settings.displayDp, stats.currentAo12.penalty) }
-                                ?: if (stats.currentAo12?.penalty == Penalty.DNF) "DNF" else "—"
-                        )
-                    }
+                    MiniStat("Count", stats.solveCount.toString())
+                    MiniStat(
+                        "Mean",
+                        stats.sessionMean?.let { TimeFormatter.format(it, settings.displayDp) } ?: "—"
+                    )
+                    MiniStat(
+                        "Ao5",
+                        stats.currentAo5?.average?.let { TimeFormatter.format(it, settings.displayDp, stats.currentAo5.penalty) }
+                            ?: if (stats.currentAo5?.penalty == Penalty.DNF) "DNF" else "—"
+                    )
+                    MiniStat(
+                        "Ao12",
+                        stats.currentAo12?.average?.let { TimeFormatter.format(it, settings.displayDp, stats.currentAo12.penalty) }
+                            ?: if (stats.currentAo12?.penalty == Penalty.DNF) "DNF" else "—"
+                    )
                 }
             }
         }
